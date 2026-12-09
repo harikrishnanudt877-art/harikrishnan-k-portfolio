@@ -101,7 +101,7 @@ function PodModel({ hue }: { hue: string }) {
     </group>
   )
 }
-function SubModel({ hue, prop }: { hue: string; prop: RefObject<Group> }) {
+function SubModel({ hue, prop }: { hue: string; prop: RefObject<Group | null> }) {
   return (
     <group>
       <mesh rotation={[Math.PI / 2, 0, 0]}><capsuleGeometry args={[0.78, 2.6, 8, 18]} /><meshStandardMaterial color="#f2c230" metalness={0.5} roughness={0.35} /></mesh>

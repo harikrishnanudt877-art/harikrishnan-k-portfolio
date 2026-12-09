@@ -43,7 +43,7 @@ function Rig() {
     const fov = 48 + (portrait ? 14 : 0) + (reduced ? 0 : Math.min(Math.abs(tl.target - tl.p) * 70, 14)) - ie * 10
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix() }
     if (portrait) camera.setViewOffset(size.width, size.height, 0, size.height * 0.2, size.width, size.height)
-    else if (camera.view && camera.view.enabled) camera.clearView()
+    else if (camera.view && camera.view.enabled) camera.clearViewOffset()
   })
   return null
 }
