@@ -196,3 +196,24 @@ Owner feedback: (1) freeze when collecting a white diamond; (2) same aircraft on
 - **Blasts:** core flash + shockwave ring + up to 200 debris/spark/smoke particles, missile smoke trails, screen shake, hit flash.
 - **Smooth transitions:** fade-to-black → launch hero shot with fade-in; letterbox bars no longer shown during flights; gate flash → cinematic landing dive.
 - Tuning knobs: `LEVELS`, `THEMES` (speed/mines), `stepTransit` in `state/transit.ts`. Phones: lower `N_PT` (particles) in `TransitScene.tsx` if frames drop.
+
+## Part A — Sound, scroll smoothness, grand finale  ✅ (HK-PartA zip)  · Part B (project demos world) is NEXT
+Owner asks: all info about Hari discoverable + massive cinematic ending; cinematic profile scroll must keep up (no lag); virtual demonstrations of projects in a separate world; music-wave visuals; much better sound.
+- **Sound engine rewritten** (`state/audio.ts`): stereo convolution reverb + ping-pong echo, tape saturation + compressor, analyser tap (`getAnalyser`), layered FM/saw voices, cinematic SFX (impact, riser, fanfare, firework pop). **Generative score** with a step sequencer: separate songs for the 6 Nexus zones, the 5 worlds, flights (`setFlightAudio(theme, level)` — driving beat) and the finale (`setFinaleAudio(true)`). API kept compatible (`sfx.*`, `setZoneAudio`, `setWorldAudio`, `initAudio`, `toggleMute`). Tune in `ZONE_SONGS`, `WORLD_SONGS`, `FINALE`.
+- **Music-wave visual** (`ui/MusicWave.tsx`): live analyser bars in the desktop HUD, the phone ☰ menu and the finale.
+- **Cinematic profile lag fixed** (`recruiter/CinematicRecruiter.tsx`, `RecruiterScene.tsx`, `recruiter.css`): removed my custom inertial wheel handler (it hijacked scrolling), panels now crossfade with `AnimatePresence mode="popLayout"` (no wait-queue), removed blur filters, camera damping 3.2→6.5, and `AutoDpr` lowers render resolution when fps < 42.
+- **Grand finale** (`ui/Finale.tsx`, replaces `Ending`): fires when all 6 missions complete (`evaluate()` in store). 6 timed acts — systems restored → INTELLIGENCE ONLINE → name/role reveal → full dossier (education, skills, projects, achievements, certifications, languages/interests) → journey stats → CTA (resume, email, socials, keep exploring, quick profile, replay). Orbiting camera, fireworks canvas, epic score, skip button.
+- NEXT (Part B): "Demo Theatre" in one world (Innovation) with interactive virtual demos of each project (drowsiness detector, campus reservation, eSIM flow, hydroponics dashboard, waste sorter = existing `WasteSim`), opened with Inspect near holo-screens. See `world/universe.ts` for world data and `ui/Games.tsx` for how panel games are hosted.
+
+## Part B — Demo Theatre (virtual project demos)  ✅ (HK-PartB zip)
+- Location: **Innovation world (index 2)**, south side near the spawn. 5 holo-screen stations on an arc + a big "DEMO THEATRE" sign (`DemoTheatre` in `world/WorldFX.tsx`, positions in `world/demos.ts`).
+- Walk up → "Inspect" (E / Inspect button) opens a wide panel with an interactive demo (`ui/Demos.tsx`): Drowsiness Detector (EAR graph, threshold slider, hold-to-close eyes, auto micro-sleep), Smart Waste Sorter (existing `WasteSim`), Campus Reservation (faculty request → admin approve, conflict detection), eSIM Activation (animated flow, marked in development), Hydroponics Monitor (pH/temperature/light sliders → plant health, auto-dosing pump). +15 XP once per demo.
+- Panels are registered in `data/content.ts` (`demoPanels`, new `Game` values `demoDrowsy|demoCampus|demoEsim|demoHydro`); near-detection in `world/Player.tsx`.
+- These are faithful *simulations* of the projects (no source code of the real apps was available). Replace/extend with real screenshots or embedded videos when available.
+- Still optional / not built: Bug Blaster mini-game, Debug Dash, HK-Bot guide.
+
+## Hotfix (after owner's first `npm run build`)
+- `recruiter/CinematicRecruiter.tsx` had been truncated by a bad scripted edit (the component was missing). Rebuilt from the original v3 file with all later changes re-applied (native scroll, popLayout panels, chapter title card, staggered tags, no robotics, software-engineering wording).
+- `RecruiterScene.tsx`: `camera.clearView()` replaced with `camera.view.enabled = false` (not in this three.js typing).
+- `TransitScene.tsx`: `SubModel` prop typed `RefObject<Group | null>` (React 19 typings).
+- LESSON: never edit large files with index-sliced scripts without re-reading the result; run `npm run build` after every phase.

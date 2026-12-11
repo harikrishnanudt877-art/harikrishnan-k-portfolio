@@ -164,12 +164,39 @@ function Hydro() {
 
 const VIS: Record<VisualId, ComponentType> = { waste: Waste, drowsy: Drowsy, esim: Esim, campus: Campus, hydro: Hydro }
 
+// Instanced scenery takes each exhibit beyond the plinth, using the project's own visual language.
+function ProjectSetting({visual,accent}:{visual:VisualId;accent:string}) {
+  const structures=useRef<THREE.InstancedMesh>(null)
+  const lamps=useRef<THREE.InstancedMesh>(null)
+  useLayoutEffect(()=>{
+    const seed=rng(27), o=new THREE.Object3D()
+    for(let i=0;i<40;i++){
+      const row=Math.floor(i/10),col=i%10
+      o.rotation.set(0,0,0)
+      const x=(col-4.5)*3.2, z=-15-row*3
+      if(visual==='hydro'){o.position.set(x,4,z);o.rotation.z=Math.sin(i)*.34;o.scale.set(.65,5+seed()*4,.7)}
+      else if(visual==='drowsy'){o.position.set((i%2?1:-1)*(5+row*2),2,-8-col*3);o.scale.set(.16,4,.16)}
+      else if(visual==='esim'){o.position.set(x,3+Math.sin(i*.6)*3,z);o.rotation.z=i*.7;o.scale.set(.12,6,.12)}
+      else if(visual==='campus'){o.position.set(x,2+row*1.4,z);o.scale.set(2.7,4+row*2,2.3)}
+      else {o.position.set(x,2,z);o.rotation.z=i%2?.45:-.45;o.scale.set(.38,5,.6)}
+      o.updateMatrix();structures.current!.setMatrixAt(i,o.matrix)
+      o.position.y+=o.scale.y*.48;o.scale.set(visual==='campus'?2:.52,.24,.6)
+      o.updateMatrix();lamps.current!.setMatrixAt(i,o.matrix)
+    }
+    structures.current!.computeBoundingSphere();lamps.current!.computeBoundingSphere()
+  },[visual])
+  return <>
+    <instancedMesh ref={structures} args={[undefined,undefined,40]}><boxGeometry/><meshStandardMaterial color={visual==='hydro'?'#338565':'#34455b'} metalness={.46} roughness={.38}/></instancedMesh>
+    <instancedMesh ref={lamps} args={[undefined,undefined,40]}><boxGeometry/><meshBasicMaterial color={accent}/></instancedMesh>
+  </>
+}
+
 function Dais({ color }: { color: string }) {
   return (
     <group>
       <mesh position={[0, 0.3, 0]}><cylinderGeometry args={[10, 10.6, 0.6, 64]} /><Metal tone="dark" /></mesh>
       <mesh position={[0, 0.62, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[9.6, 9.85, 96]} /><Glow color={color} /></mesh>
-      <mesh position={[0, 7, -12]}><cylinderGeometry args={[16, 16, 18, 48, 1, true, Math.PI - 1.0, 2.0]} /><meshStandardMaterial color="#0b121b" metalness={0.9} roughness={0.35} side={THREE.DoubleSide} /></mesh>
+      
       <pointLight position={[0, 10, 6]} color={color} intensity={70} distance={30} decay={2} />
     </group>
   )
@@ -185,7 +212,7 @@ function Station({ i, active }: { i: number; active: boolean }) {
   useFrame((_, dt) => { if (g.current) { const k = active ? 1 : 0.92; g.current.scale.setScalar(g.current.scale.x + (k - g.current.scale.x) * Math.min(1, dt * 3)) } })
   return (
     <group position={pos} rotation={[0, -stationAngle(i), 0]}>
-      <group ref={g}>{show && (<><Dais color={p.accent} /><Vis /></>)}</group>
+      <group ref={g}>{show && (<><ProjectSetting visual={p.visual} accent={p.accent}/><Dais color={p.accent} /><Vis /></>)}</group>
     </group>
   )
 }

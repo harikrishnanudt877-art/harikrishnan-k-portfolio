@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { useStore } from '../state/store'
-import { LEVELS, MAX_AMMO, THEMES, fireBomb, fireMissile, transit } from '../state/transit'
+import { LEVELS, MAX_AMMO, THEMES, boostFlares, fireBomb, fireMissile, transit } from '../state/transit'
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 
@@ -17,6 +17,7 @@ export default function TransitHUD() {
     const down = (e: KeyboardEvent) => {
       if (e.code === 'Space') { e.preventDefault(); transit.firing = true; return }
       if (e.code === 'KeyM' || e.code === 'KeyX' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') { if (!e.repeat) fireMissile(); return }
+      if (e.code === 'KeyF') { if (!e.repeat) boostFlares(); return }
       if (e.code === 'KeyB') { if (!e.repeat) fireBomb(); return }
       if (e.code === 'Escape') { transit.skip = true; return }
       keys.current.add(e.code)
@@ -101,6 +102,7 @@ export default function TransitHUD() {
       </p>
 
       <div className="transit-btns" data-nodrag>
+        <button className="transit-btn small" disabled={transit.flareCd>0} onPointerDown={e=>{e.stopPropagation();boostFlares()}}>{transit.flareCd>0?Math.ceil(transit.flareCd):'FLARE · F'}</button>
         <button className="transit-btn small" onPointerDown={(e) => { e.stopPropagation(); fireBomb() }} aria-label="Bomb">BOMB</button>
         <button className="transit-btn small" onPointerDown={(e) => { e.stopPropagation(); fireMissile() }} aria-label="Missile">MISSILE</button>
         <button className="transit-btn big" onPointerDown={(e) => hold(e, true)} onPointerUp={(e) => hold(e, false)} onPointerCancel={(e) => hold(e, false)} onPointerLeave={(e) => hold(e, false)} aria-label="Guns (hold)">GUNS</button>

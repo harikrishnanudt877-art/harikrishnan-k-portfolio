@@ -1,7 +1,7 @@
 import { tokenFacts, type TokenData } from '../data/content'
 import { walkableWorld, worldColliders } from './universe'
 
-export const R = 90
+export const R = 105
 export const ZONE_R = 26
 export const PATH_HALF = 4
 export const HUB_R = 22
@@ -62,6 +62,7 @@ const local: LocalItem[] = [
   { id: 'creatathon', zone: 4, lx: 0, lz: 0, r: 6, solid: 2.4, label: 'Creatathon 2025 · 2nd Prize' },
   { id: 'leetcode', zone: 4, lx: -10, lz: 9, r: 5, solid: 1.4, label: 'LeetCode' },
   { id: 'archive', zone: 4, lx: 10, lz: 9, r: 5, solid: 1.4, label: 'Shard Archive' },
+  { id: 'relay', zone: 4, lx: 8, lz: -10, r: 5, solid: 1.1, label: 'Power the relay' },
   { id: 'pairs', zone: 4, lx: 0, lz: 17, r: 5, solid: 1.2, label: 'Pair Finder · puzzle' },
   { id: 'gh', zone: 5, lx: -9, lz: -6, r: 5, solid: 1.1, label: 'GitHub' },
   { id: 'li', zone: 5, lx: 9, lz: -6, r: 5, solid: 1.1, label: 'LinkedIn' },

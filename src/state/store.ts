@@ -16,7 +16,10 @@ const initialQuality = (): Quality => {
     const v = localStorage.getItem('hk-quality')
     if (v === 'high' || v === 'low' || v === 'off') return v
   } catch { /* ignore */ }
-  return window.matchMedia('(pointer: coarse)').matches ? 'off' : 'high' // phones: effects off = smooth frame rate (FX button turns them back on)
+  if (window.matchMedia('(pointer: coarse)').matches) return 'off'
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+  if ((memory && memory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4)) return 'low'
+  return 'high'
 }
 export interface Toast { id: number; text: string; title?: string; kind: 'info' | 'token' | 'ach' }
 
@@ -45,6 +48,7 @@ interface Store extends Saved {
   collectSky: (id: string) => void
   addXp: (n: number) => void
   mode: Mode
+  driving: boolean
   ready: boolean
   zone: number
   panelId: string | null
@@ -63,6 +67,7 @@ interface Store extends Saved {
   missionCard: { zone: number; n: number } | null
   trackerOpen: boolean
   quality: Quality
+  profileReturn: Mode
   recruiterView: RecruiterView // 'cinematic' = 3D scroll experience (default), 'classic' = original DOM profile
   inHub: boolean
   touch: boolean
@@ -105,6 +110,7 @@ export const useStore = create<Store>((set, get) => ({
   ...saved,
   world: null,
   mode: 'boot',
+  driving: false,
   ready: false,
   zone: 0,
   panelId: null,
@@ -123,11 +129,12 @@ export const useStore = create<Store>((set, get) => ({
   missionCard: null,
   trackerOpen: typeof window === 'undefined' || !window.matchMedia('(pointer: coarse), (max-width: 820px)').matches,
   quality: initialQuality(),
+  profileReturn: 'boot',
   recruiterView: 'cinematic',
   inHub: false,
   touch: typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches,
   reduced: typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-  setMode: (mode) => set({ mode, panelId: null, tour: null, helpOpen: false, logOpen: false, cinematic: false, ending: false }),
+  setMode: (mode) => set({ ...(mode === 'recruiter' ? { profileReturn: get().mode, recruiterView: 'cinematic' as const } : {}), mode, panelId: null, tour: null, helpOpen: false, logOpen: false, cinematic: false, ending: false }),
 
   showToast: (text, kind = 'info', title) => {
     queue.push({ id: ++toastN, text, kind, title })

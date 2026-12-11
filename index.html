@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <link rel="icon" href="./favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#030712" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -9,9 +10,17 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="description" content="HK AI Universe — an explorable 3D portfolio of Harikrishnan K., software engineering student." />
     <title>HK AI Universe · Harikrishnan K.</title>
+    <style>
+      body { margin:0; background:#030712 }
+      .jumpstream{position:fixed;inset:0;overflow:hidden;pointer-events:none;perspective:320px;background:radial-gradient(ellipse at 54% 45%,#284b65,#07101e 60%,#030611)}
+      .jumpstream i{position:absolute;inset:36% 39%;border:2px solid #98e6ff99;border-radius:23%;box-shadow:0 0 22px #699bd990,inset 0 0 9px #75bded80;animation:approach 2.4s linear infinite}
+      .jumpstream i:nth-child(2){animation-delay:-.6s}.jumpstream i:nth-child(3){animation-delay:-1.2s}.jumpstream i:nth-child(4){animation-delay:-1.8s}
+      @keyframes approach{from{transform:translateZ(-850px) rotate(-19deg);opacity:0}24%{opacity:.8}to{transform:translateZ(312px) rotate(13deg);opacity:.2}}
+      @media(prefers-reduced-motion:reduce){.jumpstream i{animation:none}}
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="jumpstream" role="status" aria-label="Entering the Nexus"><i></i><i></i><i></i><i></i></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

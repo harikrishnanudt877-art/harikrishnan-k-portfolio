@@ -4,9 +4,9 @@ import { nextBanner, useStore } from './store'
 import { Vector3 } from 'three'
 import { itemById, SPAWN, zoneCenter, zones } from '../world/layout'
 import { KIND_HUE, KIND_LABEL, nextKind, travel, type TravelKind } from './travel'
-import { LEVELS, THEMES, THEME_OF, resetTransit, transit } from './transit'
+import { type Theme, LEVELS, THEMES, THEME_OF, resetTransit, transit } from './transit'
 import { panels } from '../data/content'
-import { initAudio, setWorldAudio, setZoneAudio, sfx } from './audio'
+import { initAudio, setFlightAudio, setWorldAudio, setZoneAudio, sfx } from './audio'
 import { isUnlocked, portals, spawnPos, unlockHint, worlds } from '../world/universe'
 
 export function openPanel(id: string) {
@@ -80,18 +80,19 @@ export function enterWorld() {
   const s = useStore.getState()
   s.setMode('play')
   placeInZone(0)
-  useStore.setState({ zone: 0, cinematic: true })
+  useStore.setState({ zone: 0, world: null, driving: true, cinematic: false, intro: true })
+  cam.extraYaw = cam.extraPitch = cam.extraDist = 0
+  setWorldAudio(null)
   setZoneAudio(0)
-  cam.extraDist = s.reduced ? 10 : 26
-  cam.extraPitch = s.reduced ? 0.1 : 0.5
-  cam.extraYaw = 0
-  if (!s.reduced) gsap.to(cam, { extraYaw: 1.6, duration: 24, ease: 'none' })
+  s.enterZone(0)
+  s.showToast('Inspect glowing projects or approach a parked craft to board. The journey map lists every destination.')
+
 }
 
 export function beginMission() {
   gsap.killTweensOf(cam)
   const s = useStore.getState()
-  useStore.setState({ cinematic: false, intro: true })
+  useStore.setState({ cinematic: false, intro: true, panelId: s.intro ? null : 'guide' })
   useStore.getState().enterZone(0)
   if (s.reduced) { cam.extraDist = 0; cam.extraPitch = 0; cam.extraYaw = 0; return }
   gsap.to(cam, { extraDist: 0, extraPitch: 0, extraYaw: 0, duration: 3.2, ease: 'power3.inOut' })
@@ -237,7 +238,7 @@ export function warpTo(zone: number) {
 }
 
 /** Cinematic hyperspace jump to one of the five worlds (or back to the Nexus with null). */
-export function travelWorld(w: number | null) {
+export function travelWorld(w: number | null, vehicle?: Theme) {
   const s = useStore.getState()
   if (s.warping || s.mode !== 'play' || s.cinematic) return
   if (w !== null && !isUnlocked(w, s.orbs, s.collected.length)) {
@@ -247,18 +248,18 @@ export function travelWorld(w: number | null) {
     return
   }
   if (s.reduced) { travelFade(w); return }
-  startTransit(w)
+  startTransit(w,vehicle)
 }
 
 /**
  * World-to-world travel: board a themed futuristic vehicle (underground maglev, deep-sea sub, sky jet or
  * starfighter), fight off enemy drones with homing missiles, fly through the gate, then a cinematic landing dive.
  */
-function startTransit(w: number | null) {
+function startTransit(w: number | null, vehicle?: Theme) {
   const s = useStore.getState()
   const from = s.world
   const key = w ?? from ?? 0
-  const theme = THEME_OF[key] ?? 'sky'
+  const theme = vehicle ?? THEME_OF[key] ?? 'sky'
   const hue = worlds[key].color
   const p = portals.find((x) => x.world === (from ?? 0)) ?? portals[0]
   const to = new Vector3()
@@ -278,7 +279,8 @@ function startTransit(w: number | null) {
       travelCap: { kind: 'transit', label: THEMES[theme].vehicle, to: name, hue, n: ++capN },
     })
     sfx.travel()
-    useStore.getState().showToast(`Boarding the ${THEMES[theme].vehicle}. Shoot the ${THEMES[theme].enemyName}, then fly through the gate.`, 'info', `${THEMES[theme].label} · ${calm ? 'CALM' : LEVELS[level].name}`)
+    setFlightAudio(theme, level)
+    useStore.getState().showToast(`Boarding the ${THEMES[theme].vehicle}. Shoot the ${THEMES[theme].enemyName}, then fly through the gate.`, 'info', `${THEMES[theme].label} · ${calm ? 'CALM' : LEVELS[transit.level].name}`)
     if (fadeEl) gsap.to(fadeEl, { opacity: 0, duration: 1.1, ease: 'power1.out' }) // smooth fade-in to the launch shot
     transit.onEnd = onEnd
   }
@@ -288,12 +290,13 @@ function startTransit(w: number | null) {
     const finish = () => {
       // swap worlds behind the flash, then a cinematic landing dive from above the destination
       transit.active = false
+      setFlightAudio(null)
       input.dash = false; input.jump = false
       useStore.setState({ transitOn: false, world: w, nearId: null, travelCap: null })
       if (w === null) { useStore.getState().enterZone(0); setZoneAudio(0) }
       setWorldAudio(w)
       useStore.setState({ banner: { zone: 0, n: nextBanner() } })
-      useStore.getState().showToast(w === null ? 'Back at the Nexus.' : `${worlds[w].name} — ${worlds[w].sub}. Find the 6 orbs; follow the light beams.`, 'info')
+      useStore.getState().showToast(w === null ? 'Back at the Nexus.' : `${worlds[w].name} — ${worlds[w].sub}. Find the 6 orbs; follow the light beams.${w === 2 ? ' The Demo Theatre with live project demos is on the south side.' : ''}`, 'info')
       player.pos.set(to.x, 120, to.z + 46)
       player.vel.set(0, 0, 0); player.vy = 0
       fly({
@@ -317,3 +320,4 @@ function startTransit(w: number | null) {
   if (fadeEl) gsap.to(fadeEl, { opacity: 1, duration: 0.45, ease: 'power2.in', onComplete: begin })
   else begin()
 }
+

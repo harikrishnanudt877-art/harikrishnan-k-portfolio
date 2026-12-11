@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { Html, Sparkles, Stars } from '@react-three/drei'
 import { AdditiveBlending, Color, DoubleSide, Group, InstancedMesh, Mesh, MeshStandardMaterial, Object3D } from 'three'
 import { useStore } from '../state/store'
+import BuoyRun from './BuoyRun'
 import WorldFX, { OrbBeacon } from './WorldFX'
 import { isUnlocked, orbs, portals, returnPos, stones, unlockHint, worlds, WR, type WorldDef } from './universe'
 
@@ -128,7 +129,26 @@ function Space({ w }: { w: WorldDef }) {
   )
 }
 
-const scenes = [Cyber, Nature, Innov, Creative, Space]
+function Tidal({w}:{w:WorldDef}) {
+  const rotors=useRef<(Group|null)[]>([])
+  useFrame((_,dt)=>{for(const r of rotors.current) if(r) r.rotation.z+=dt*.9})
+  return <>
+    <BuoyRun/>
+    <mesh rotation={[-Math.PI/2,0,0]} position={[0,-1,0]}><circleGeometry args={[130,64]}/><meshStandardMaterial color="#187489" metalness={.54} roughness={.26}/></mesh>
+    {Array.from({length:8},(_,i)=>{
+      const a=i*TAU/8
+      return <group key={i} position={[Math.cos(a)*52,0,Math.sin(a)*52]}>
+        <mesh position={[0,6,0]}><cylinderGeometry args={[.35,.9,13,8]}/><meshStandardMaterial color="#b4d8dc"/></mesh>
+        <group ref={el=>{rotors.current[i]=el}} position={[0,12,1]}>
+          {[0,1,2].map(b=><group key={b} rotation={[0,0,b*TAU/3]}><mesh position={[0,3,0]} scale={[.45,3,.18]}><octahedronGeometry/><meshStandardMaterial color="#e6eee7"/></mesh></group>)}
+        </group>
+      </group>
+    })}
+    <mesh position={[0,6,0]}><cylinderGeometry args={[2,3,12,10]}/><meshStandardMaterial color="#315363"/></mesh>
+    <mesh position={[0,13,0]}><icosahedronGeometry args={[3,1]}/><meshBasicMaterial color={w.accent} wireframe/></mesh>
+  </>
+}
+const scenes = [Cyber, Nature, Innov, Creative, Space, Tidal]
 
 function Orb({ id, x, y, z, secret, color }: { id: string; x: number; y: number; z: number; secret: boolean; color: string }) {
   const done = useStore((s) => s.orbs.includes(id))

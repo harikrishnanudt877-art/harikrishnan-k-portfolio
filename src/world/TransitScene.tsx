@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { AdditiveBlending, BackSide, Color, DoubleSide, Group, InstancedMesh, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera } from 'three'
+import { sfx } from '../state/audio'
 import { fx } from '../state/engine'
 import { travel } from '../state/travel'
 import { useStore } from '../state/store'
@@ -161,12 +162,15 @@ function FighterModel({ hue }: { hue: string }) {
 function Ship({ theme }: { theme: Theme }) {
   const g = useRef<Group>(null)
   const glow = useRef<Mesh>(null)
+  const motorTime = useRef(0)
   const prop = useRef<Group>(null)
   const prev = useRef({ x: 0, y: 0 })
   useFrame(({ clock }, dt) => {
     const T = transit
     const o = g.current
     if (!o) return
+    motorTime.current+=dt
+    if(motorTime.current>=.25){ motorTime.current=0; sfx.motor(theme,T.speed/THEMES[theme].speed) }
     const d = Math.max(dt, 1e-3)
     const vx = (T.sx - prev.current.x) / d
     const vy = (T.sy - prev.current.y) / d
@@ -214,7 +218,8 @@ function EnemySet({ kind, cap, color, size, children }: { kind: 'drone' | 'gunsh
       o.rotation.set(t * 1.5 + e.ph, t * 2, 0)
       o.scale.setScalar(size)
       o.updateMatrix(); b.setMatrixAt(n, o.matrix)
-      o.scale.setScalar(size * 1.45)
+      const charge = kind === 'mine' ? 0 : Math.max(0, 1 - e.cd / 0.6)
+      o.scale.setScalar(size * (1.35 + charge * 0.75))
       o.updateMatrix(); s.setMatrixAt(n, o.matrix)
       n++
     }
@@ -283,7 +288,7 @@ function Combat({ enemyColor }: { enemyColor: string }) {
       for (let i = 0; i < N_BT; i++) {
         const b = T.bolts[i]
         if (!b) hideM(o)
-        else { o.position.set(b.x, b.y, b.z); o.rotation.set(0, 0, 0); o.scale.setScalar(1); o.updateMatrix() }
+        else { o.position.set(b.x, b.y, b.z); o.lookAt(b.x + b.vx, b.y + b.vy, b.z + b.vz); o.scale.set(0.8, 0.8, 4.2); o.updateMatrix() }
         bt.current.setMatrixAt(i, o.matrix)
       }
       bt.current.instanceMatrix.needsUpdate = true
@@ -335,7 +340,10 @@ function Combat({ enemyColor }: { enemyColor: string }) {
       c.visible = age < 1; r.visible = age < 1
       c.position.set(b.x, b.y, b.z); r.position.set(b.x, b.y, b.z)
       c.scale.setScalar(0.4 + Math.min(1, age * 2.5) * b.size * 0.8)
-      ;(c.material as MeshBasicMaterial).opacity = Math.max(0, 1 - age * 1.6)
+      const flame = c.material as MeshBasicMaterial
+      flame.opacity = Math.max(0, 1 - age)
+      const heat = Math.max(0, 1 - age * 1.8)
+      flame.color.setRGB(1, 0.12 + heat * 0.8, heat * heat * 0.65)
       r.scale.setScalar(0.5 + age * b.size * 2.2)
       ;(r.material as MeshBasicMaterial).opacity = (1 - age) * 0.8
     }

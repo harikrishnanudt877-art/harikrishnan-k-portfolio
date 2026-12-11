@@ -1,14 +1,16 @@
 import { useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { Group, MathUtils, PerspectiveCamera, Vector3 } from 'three'
+import { CatmullRomCurve3, Group, MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import { addBurst, cam, fx, input, player, stats } from '../state/engine'
 import { pads, skyOrbs } from './pads'
+import { DEMO_WORLD, demoSpots } from './demos'
 import { useStore, nextBanner } from '../state/store'
 import { HUB_R, colliders, gates, items, tokens, walkable, zoneAt } from './layout'
 import { warpTo } from '../state/actions'
 import { setZoneAudio, sfx } from '../state/audio'
 import { orbs, portals, returnPos } from './universe'
 import { travelWorld } from '../state/actions'
+import { climate, Skimmer } from './LiveWorld'
 import Character from './Character'
 import { travel } from '../state/travel'
 import { transit } from '../state/transit'
@@ -22,24 +24,45 @@ const STEP = 0.4
 const tmp = new Vector3()
 const look = new Vector3()
 
+// Closed aerial route crosses the coast, drops between platforms, then climbs above the skyline.
+const flyover = new CatmullRomCurve3([
+  new Vector3(-215, 124, 162), new Vector3(-106, 56, 99), new Vector3(-38, 12, 44),
+  new Vector3(28, 9, 24), new Vector3(101, 25, -15), new Vector3(76, 82, -112),
+  new Vector3(-42, 110, -159), new Vector3(-171, 88, -65)
+], true)
+const tangent = new Vector3()
+const ahead = new Vector3()
+
 let padCool = 0
 
 export default function Player() {
+  const mounted = useStore(s => s.driving && !s.cinematic && !s.warping && s.mode === 'play')
   const body = useRef<Group>(null)
   const { camera } = useThree()
   const lastNear = useRef<string | null>(null)
+  const flightTime = useRef(0)
+  const lastPass = useRef(-1)
   const wasTravel = useRef(false)
 
   useFrame((state, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05)
+    cam.dist += (cam.base - cam.dist) * (1 - Math.exp(-6 * dt))
     const s = useStore.getState()
-    // title screen: slow cinematic orbit around the Nexus
     if (s.mode === 'boot') {
-      const a = state.clock.elapsedTime * 0.05 + 0.6
-      tmp.set(Math.cos(a) * 66, 19 + Math.sin(a * 1.7) * 3, Math.sin(a) * 66)
-      camera.position.lerp(tmp, Math.min(1, dt * 2))
-      look.set(0, 9, 0)
+      if (!s.reduced) flightTime.current += Math.min(dtRaw, .12)
+      const phase = (flightTime.current / 25) % 1
+      flyover.getPointAt(phase, camera.position)
+      flyover.getPointAt((phase + .047) % 1, look)
+      flyover.getTangentAt(phase, tangent)
+      flyover.getTangentAt((phase + .025) % 1, ahead)
+      look.y -= 5
       camera.lookAt(look)
+      camera.rotateZ(s.reduced ? 0 : MathUtils.clamp(tangent.x*ahead.z-tangent.z*ahead.x,-.24,.24))
+      const lens = camera as PerspectiveCamera
+      const wide = 66 + 10 * (1 - Math.min(camera.position.y / 120, 1))
+      if (Math.abs(lens.fov-wide) > .05) { lens.fov=wide; lens.updateProjectionMatrix() }
+      const pass = Math.floor(flightTime.current / 25 * 4)
+      if (pass !== lastPass.current) { lastPass.current = pass; if (pass > 0) sfx.flyby() }
       if (!s.inHub) useStore.setState({ inHub: true })
       return
     }
@@ -51,7 +74,7 @@ export default function Player() {
       return
     }
     if (wasTravel.current) { wasTravel.current = false; resetBody(body.current) }
-    const frozen = s.mode !== 'play' || !!s.panelId || s.warping || s.cinematic
+    const frozen = s.mode !== 'play' || !!s.panelId || s.helpOpen || s.logOpen || s.warping || s.cinematic
     const hubNow = Math.hypot(player.pos.x, player.pos.z) < HUB_R + 6
     if (hubNow !== s.inHub) useStore.setState({ inHub: hubNow })
 
@@ -68,17 +91,18 @@ export default function Player() {
 
     const sprint = k.has('ShiftLeft') || k.has('ShiftRight') || input.run
     player.running = sprint
-    const target = frozen ? 0 : (sprint ? SPRINT : WALK) * Math.min(1, len)
+    const target = frozen ? 0 : (mounted ? (sprint ? 30 : 23) : sprint ? SPRINT : WALK) * Math.min(1, len)
     const yaw = cam.yaw + cam.extraYaw
     const wx = ix * Math.cos(yaw) + iz * Math.sin(yaw)
     const wz = -ix * Math.sin(yaw) + iz * Math.cos(yaw)
     if (len > 0.05 && !frozen) {
       const diff = MathUtils.euclideanModulo(Math.atan2(wx, wz) - player.heading + Math.PI, Math.PI * 2) - Math.PI
-      player.heading += diff * Math.min(1, dt * 12)
+      player.heading += diff * (1 - Math.exp(-dt * (mounted ? 4.5 : 12)))
     }
-    const accel = Math.min(1, dt * (player.grounded ? 10 : 3.5))
-    player.vel.x = MathUtils.lerp(player.vel.x, len > 0.05 ? (wx / Math.max(len, 0.0001)) * target : 0, accel)
-    player.vel.z = MathUtils.lerp(player.vel.z, len > 0.05 ? (wz / Math.max(len, 0.0001)) * target : 0, accel)
+    const response = mounted ? (len > 0 ? 3.3 : 2.1) / (1 + climate.rain * 0.7) : player.grounded ? 10 : 3.5
+    const accel = 1 - Math.exp(-dt * response)
+    player.vel.x = MathUtils.lerp(player.vel.x, len > 0.05 ? (mounted ? Math.sin(player.heading) : wx / Math.max(len, 0.0001)) * target : 0, accel)
+    player.vel.z = MathUtils.lerp(player.vel.z, len > 0.05 ? (mounted ? Math.cos(player.heading) : wz / Math.max(len, 0.0001)) * target : 0, accel)
     // dash: a short burst of speed in the move direction (Q / F, or the Dash button)
     player.dashCd = Math.max(0, player.dashCd - dt)
     if (input.dash) {
@@ -107,7 +131,7 @@ export default function Player() {
     for (const c of colliders) {
       if (c.h > 0 && player.pos.y >= c.h - STEP && Math.hypot(player.pos.x - c.x, player.pos.z - c.z) < c.r + 0.2) ground = Math.max(ground, c.h)
     }
-    if (input.jump) { player.jumpBuffer = 0.15; input.jump = false }
+    if (input.jump) { player.jumpBuffer = mounted ? 0 : 0.15; input.jump = false }
     player.jumpBuffer = Math.max(0, player.jumpBuffer - dt)
     player.coyote = player.grounded ? 0.1 : Math.max(0, player.coyote - dt)
     if (player.jumpBuffer > 0 && player.coyote > 0 && !frozen) {
@@ -128,7 +152,7 @@ export default function Player() {
     }
 
     // jump pads (Nexus) launch you skyward; bonus sky orbs float above them
-    if (!frozen && s.world === null) {
+    if (!frozen && !mounted && s.world === null) {
       const now = performance.now()
       for (const p of pads) {
         if (now > padCool && player.pos.y < 1.3 && Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 1.9) {
@@ -179,7 +203,9 @@ export default function Player() {
     const ox = player.pos.x
     const oz = player.pos.z
     if (!hits(nx, player.pos.z)) player.pos.x = nx
+    else if (mounted) player.vel.x *= -0.16
     if (!hits(player.pos.x, nz)) player.pos.z = nz
+    else if (mounted) player.vel.z *= -0.16
     const moved = Math.hypot(player.pos.x - ox, player.pos.z - oz)
     stats.distance += moved
     if (sprint) stats.runMeters += moved
@@ -197,6 +223,12 @@ export default function Player() {
     for (const it of items) {
       const d = Math.hypot(player.pos.x - it.x, player.pos.z - it.z)
       if (d < it.r && d < nd) { nd = d; near = it.id }
+    }
+    if (s.world === DEMO_WORLD) {
+      for (const d of demoSpots) {
+        const dd = Math.hypot(player.pos.x - d.x, player.pos.z - d.z)
+        if (dd < d.r && dd < nd) { nd = dd; near = d.id }
+      }
     }
     if (near !== lastNear.current) {
       lastNear.current = near
@@ -247,7 +279,7 @@ export default function Player() {
     const horiz = Math.cos(pitch) * dist
     tmp.set(player.pos.x + Math.sin(yaw) * horiz, Math.max(0.9, cy), player.pos.z + Math.cos(yaw) * horiz)
     camera.position.lerp(tmp, Math.min(1, dt * 7))
-    if (cam.shake > 0) {
+    if (!s.reduced && cam.shake > 0) {
       camera.position.x += (Math.random() - 0.5) * cam.shake * 0.4
       camera.position.y += (Math.random() - 0.5) * cam.shake * 0.4
     }
@@ -256,14 +288,16 @@ export default function Player() {
     camera.lookAt(look)
     const pc = camera as PerspectiveCamera
     const fovTarget = fx.fov + MathUtils.clamp(player.speed - WALK, 0, 6) * 1.2
-    pc.fov = MathUtils.lerp(pc.fov, fovTarget, Math.min(1, dt * 6))
-    pc.updateProjectionMatrix()
+    if (Math.abs(pc.fov - fovTarget) > 0.01) {
+      pc.fov = MathUtils.lerp(pc.fov, fovTarget, Math.min(1, dt * 6))
+      pc.updateProjectionMatrix()
+    }
     void nextBanner
   })
 
   return (
     <group ref={body}>
-      <Character />
+      {mounted ? <Skimmer /> : <Character />}
       <pointLight position={[0, 1.6, 0.4]} color="#38bdf8" intensity={5} distance={8} />
     </group>
   )

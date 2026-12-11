@@ -41,6 +41,11 @@ export default function Character() {
       if (sign !== lastSign.current) { lastSign.current = sign; sfx.step(run) }
     }
 
+    // Lean into lateral momentum and brace slightly as the explorer lands.
+    if (root.current) {
+      const sideways = player.vel.x*Math.cos(player.heading) - player.vel.z*Math.sin(player.heading)
+      root.current.rotation.z = MathUtils.damp(root.current.rotation.z, MathUtils.clamp(sideways*.022,-.18,.18),8,dt)
+    }
     const set = (g: Group | null, x: number, z = 0) => {
       if (!g) return
       g.rotation.x = MathUtils.lerp(g.rotation.x, x, k)

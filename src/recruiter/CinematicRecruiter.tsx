@@ -2,6 +2,8 @@ import { Component, useCallback, useEffect, useRef, useState, type ReactNode } f
 import { Canvas } from '@react-three/fiber'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useStore } from '../state/store'
+import SoundSwitch from '../ui/SoundSwitch'
+import { sfx } from '../state/audio'
 import { profile } from '../data/content'
 import { achievements, buildProjects, certifications, chapters, education, links, mindSteps, resumeUrl, skillGroups } from '../data/chapters'
 import RecruiterScene from './RecruiterScene'
@@ -24,19 +26,13 @@ const compute = (p: number) => ({
 })
 
 const ease = [0.16, 1, 0.3, 1] as const
-// phones: skip the blur (costly on mobile GPUs) but keep the same rise / fade motion
+// phones: skip the blur on the title card (costly on mobile GPUs) but keep the same rise / fade motion
 const lite = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
-const fade = lite
-  ? {
-      initial: { opacity: 0, y: 26 },
-      animate: { opacity: 1, y: 0, transition: { duration: 0.6, ease } },
-      exit: { opacity: 0, y: -14, transition: { duration: 0.22 } },
-    }
-  : {
-      initial: { opacity: 0, y: 34, scale: 0.985, filter: 'blur(10px)' },
-      animate: { opacity: 1, y: 0, scale: 1, filter: 'blur(0px)', transition: { duration: 0.8, ease } },
-      exit: { opacity: 0, y: -22, scale: 0.99, filter: 'blur(8px)', transition: { duration: 0.3, ease: [0.4, 0, 1, 1] as const } },
-    }
+const fade = {
+  initial: { opacity: 0, y: 26 },
+  animate: { opacity: 1, y: 0, transition: { duration: 0.55, ease } },
+  exit: { opacity: 0, y: -14, transition: { duration: 0.2, ease: [0.4, 0, 1, 1] as const } },
+}
 const Tags = ({ items }: { items: string[] }) => <div className="hkc-tags">{items.map((t, i) => <span key={t} style={{ ['--i' as string]: i }}>{t}</span>)}</div>
 
 export default function CinematicRecruiter() {
@@ -48,42 +44,16 @@ export default function CinematicRecruiter() {
   const [card, setCard] = useState<{ n: string; title: string; k: number } | null>(null)
   const prevCh = useRef(0)
 
-  // chapter title card — a short cinematic flash whenever the chapter changes
+  // chapter title card: a short cinematic flash whenever the chapter changes
   useEffect(() => {
     if (prevCh.current === v.ch) return
     prevCh.current = v.ch
-    if (v.ch === 0) return
+    sfx.chapter(v.ch)
+    if (v.ch === 0) { setCard(null); return }
     setCard({ n: chapters[v.ch].n, title: chapters[v.ch].title, k: Date.now() })
     const id = setTimeout(() => setCard(null), 1700)
     return () => clearTimeout(id)
   }, [v.ch])
-
-  // inertial wheel scrolling: eases toward the target so the whole story glides instead of stepping
-  useEffect(() => {
-    const el = root.current
-    if (!el || reduced || useStore.getState().touch) return
-    let target = el.scrollTop
-    let raf = 0
-    const step = () => {
-      const d = target - el.scrollTop
-      if (Math.abs(d) < 0.5) { el.scrollTop = target; raf = 0; return }
-      el.scrollTop += d * 0.09
-      raf = requestAnimationFrame(step)
-    }
-    const wheel = (e: WheelEvent) => {
-      if (e.ctrlKey) return
-      e.preventDefault()
-      let dy = e.deltaY
-      if (e.deltaMode === 1) dy *= 32
-      else if (e.deltaMode === 2) dy *= el.clientHeight
-      target = clamp(target + dy, 0, el.scrollHeight - el.clientHeight)
-      if (!raf) raf = requestAnimationFrame(step)
-    }
-    const sync = () => { if (!raf) target = el.scrollTop } // keep in step with keyboard / button / anchor scrolling
-    el.addEventListener('wheel', wheel, { passive: false })
-    el.addEventListener('scroll', sync, { passive: true })
-    return () => { el.removeEventListener('wheel', wheel); el.removeEventListener('scroll', sync); if (raf) cancelAnimationFrame(raf) }
-  }, [reduced])
 
   const onScroll = useCallback(() => {
     const el = root.current; if (!el) return
@@ -108,6 +78,12 @@ export default function CinematicRecruiter() {
   }, [])
 
   const copy = () => { navigator.clipboard?.writeText(links.email).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800) }).catch(() => {}) }
+  const transitionPose = [
+    { opacity: 0, y: 20 }, { opacity: 0, x: -36 },
+    { opacity: 0, scale: 0.96 }, { opacity: 0, y: 32 }
+  ][v.ch]
+  const chapterFade = { ...fade, initial: reduced ? { opacity: 0 } : transitionPose,
+    animate: { ...fade.animate, x: 0, scale: 1 }, exit: reduced ? { opacity: 0 } : fade.exit }
   const proj = buildProjects[v.st]
   const step = mindSteps[v.mind]
 
@@ -133,14 +109,14 @@ export default function CinematicRecruiter() {
         )}
       </AnimatePresence>
 
-      <div className="hkc-scroll" ref={root} onScroll={onScroll} tabIndex={0} onKeyDown={(e) => { const i = '1234'.indexOf(e.key); if (i >= 0 && e.key.length === 1) go(chapters[i].p) }}>
+      <div className="hkc-scroll" ref={root} onScroll={onScroll} tabIndex={0} onKeyDown={(e) => { const i = '1234'.indexOf(e.key); if (!e.ctrlKey && !e.metaKey && !e.altKey && i >= 0 && e.key.length === 1) go(chapters[i].p) }}>
         <div className="hkc-stage">
           <header className="hkc-top">
             <a className="hkc-mark" href="#top" onClick={(e) => { e.preventDefault(); go(0) }}>HK<span>.</span></a>
             <span className="hkc-toplabel">{chapters[v.ch].n} / 04 — {chapters[v.ch].label}</span>
-            <div className="hkc-topbtns">
+            <div className="hkc-topbtns"><SoundSwitch />
               <button className="btn hkc-btn" onClick={() => useStore.setState({ recruiterView: 'classic' })}>Classic profile</button>
-              <button className="btn hkc-btn" onClick={() => useStore.getState().setMode('boot')}>↗ Universe</button>
+              <button className="btn hkc-btn" onClick={() => useStore.getState().setMode(useStore.getState().profileReturn)}>↗ Universe</button>
             </div>
           </header>
 
@@ -149,20 +125,20 @@ export default function CinematicRecruiter() {
           </nav>
 
           <div className="hkc-hud" aria-live="polite">
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="popLayout" initial={false}>
               {!v.gap && v.ch === 0 && (
-                <motion.section key="c1" className="hkc-panel hkc-hero" {...fade}>
+                <motion.section key="c1" className="hkc-panel hkc-hero" {...chapterFade}>
                   <p className="hkc-kicker"><span className="hkc-dot" /> CHAPTER 01 — IDENTITY</p>
                   <h1>{profile.name.replace('.', '')}<i>.</i></h1>
                   <p className="hkc-role">{profile.role}</p>
                   <p className="hkc-lead">A software engineering student building intelligent, well-crafted software at the intersection of AI and the web.</p>
-                  <p className="hkc-facts">Software Engineering Student · B.E. CSE (AI &amp; ML) · Sri Eshwar College of Engineering · {profile.location}</p>
+                  <p className="hkc-facts">B.E. CSE (AI &amp; ML) · Sri Eshwar College of Engineering · {profile.location}</p>
                   <div className="hkc-cta"><a className="btn btn-primary" href={`mailto:${links.email}`}>Let’s connect ↗</a><button className="hkc-link" onClick={() => go(0.275)}>Enter the mind ↓</button></div>
                 </motion.section>
               )}
 
               {!v.gap && v.ch === 1 && (
-                <motion.section key={`c2-${v.mind}`} className="hkc-panel" {...fade}>
+                <motion.section key={`c2-${v.mind}`} className="hkc-panel" {...chapterFade}>
                   <p className="hkc-kicker">CHAPTER 02 — THE MIND · {step.kicker}</p>
                   {v.mind === 0 && (<>
                     <h2>{step.title}</h2>
@@ -176,7 +152,7 @@ export default function CinematicRecruiter() {
               )}
 
               {!v.gap && v.ch === 2 && (
-                <motion.section key={`c3-${proj.id}`} className="hkc-panel hkc-project" style={{ ['--acc' as string]: proj.accent }} {...fade}>
+                <motion.section key={`c3-${proj.id}`} className="hkc-panel hkc-project" style={{ ['--acc' as string]: proj.accent }} {...chapterFade}>
                   <p className="hkc-kicker">CHAPTER 03 — THE BUILDER · PROJECT {String(v.st + 1).padStart(2, '0')} / {String(buildProjects.length).padStart(2, '0')}</p>
                   <h2>{proj.title}</h2>
                   <p className="hkc-sub">{proj.subtitle}{proj.status && proj.status.toLowerCase() !== proj.subtitle.toLowerCase() && <b className="hkc-status">{proj.status}</b>}</p>
@@ -192,7 +168,7 @@ export default function CinematicRecruiter() {
               )}
 
               {!v.gap && v.ch === 3 && (
-                <motion.section key={`c4-${v.end}`} className={`hkc-panel ${v.end === 2 ? 'hkc-end' : ''}`} {...fade}>
+                <motion.section key={`c4-${v.end}`} className={`hkc-panel ${v.end === 2 ? 'hkc-end' : ''}`} {...chapterFade}>
                   <p className="hkc-kicker">CHAPTER 04 — THE NEXT CHAPTER</p>
                   {v.end === 0 && (<>
                     <h2>Recognition &amp; practice</h2>

@@ -1,12 +1,13 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { AdditiveBlending, BackSide, CanvasTexture, Color, DoubleSide, Group } from 'three'
+import { AdditiveBlending, BackSide, CanvasTexture, Color, DoubleSide, Group, Vector3 } from 'three'
 import { useStore } from '../state/store'
+import { climate } from './LiveWorld'
 import { worlds } from './universe'
 
 const DOME_V = /* glsl */ `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`
 const DOME_F = /* glsl */ `
-uniform float uTime; uniform vec3 uTint; uniform float uMix; varying vec3 vDir;
+uniform float uTime; uniform vec3 uTint; uniform float uMix; uniform float uSun; uniform float uStorm; uniform vec3 uDirection; varying vec3 vDir;
 float h3(vec3 p){ p = fract(p*0.3183099+0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float vn(vec3 x){ vec3 i=floor(x); vec3 f=fract(x); f=f*f*(3.0-2.0*f);
   return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
@@ -23,6 +24,14 @@ void main(){
   col += neb * mix(vec3(0.015,0.14,0.33), vec3(0.06,0.38,0.62), n2) * 0.95;
   col += vec3(0.02,0.11,0.22) * exp(-abs(h) * 12.0);
   col = mix(col, vec3(dot(col, vec3(0.33))) * uTint * 2.2 + uTint * 0.04, uMix);
+  float day = smoothstep(-0.22,0.72,uSun);
+  float twilight = exp(-abs(uSun)*4.0);
+  vec3 ray = normalize(vDir);
+  float facing = max(dot(ray, uDirection),0.0);
+  col += day * mix(vec3(0.23,0.35,0.45),vec3(0.025,0.13,0.29),smoothstep(0.0,0.9,h));
+  col += twilight * exp(-abs(h)*5.5) * vec3(0.48,0.18,0.055);
+  col += (pow(facing,32.0)*0.35+smoothstep(0.998,0.9997,facing))*vec3(1.0,0.73,0.36);
+  col = mix(col,vec3(0.12,0.17,0.22)*(0.4+n),uStorm*0.53);
   col = max(col, vec3(0.0));
   gl_FragColor = vec4(col, 1.0);
 }`
@@ -63,14 +72,20 @@ export default function Sky() {
   const root = useRef<Group>(null)
   const mega = useRef<Group>(null)
   const { camera } = useThree()
-  const domeU = useMemo(() => ({ uTime: { value: 0 }, uTint: { value: new Color('#ffffff') }, uMix: { value: 0 } }), [])
+  const domeU = useMemo(() => ({ uTime: { value: 0 }, uTint: { value: new Color('#ffffff') }, uMix: { value: 0 }, uSun: {value:0}, uStorm:{value:0}, uDirection:{value:new Vector3()} }), [])
   const tint = useMemo(() => new Color(), [])
   const planetU = useMemo(() => ({ uTime: { value: 0 } }), [])
   const halo = useMemo(haloTexture, [])
+  useEffect(() => () => halo.dispose(), [halo])
+  const quality = useStore(s => s.quality)
   useFrame((s, dt) => {
     root.current?.position.copy(camera.position)
     domeU.uTime.value = planetU.uTime.value = s.clock.elapsedTime
     const w = useStore.getState().world
+    const phase = climate.time * Math.PI / 66 + 0.15
+    domeU.uSun.value = climate.sun
+    domeU.uStorm.value = climate.rain
+    domeU.uDirection.value.set(85*Math.cos(phase),90*climate.sun,32).normalize()
     if (w !== null) tint.set(worlds[w].color)
     domeU.uTint.value.lerp(tint, Math.min(1, dt * 2))
     domeU.uMix.value += ((w !== null ? 0.85 : 0) - domeU.uMix.value) * Math.min(1, dt * 2)
@@ -80,7 +95,7 @@ export default function Sky() {
     <group ref={root}>
       <mesh renderOrder={-10}>
         <sphereGeometry args={[1000, 40, 28]} />
-        <shaderMaterial uniforms={domeU} vertexShader={DOME_V} fragmentShader={DOME_F} side={BackSide} depthWrite={false} fog={false} />
+        <shaderMaterial uniforms={domeU} vertexShader={DOME_V} fragmentShader={quality === 'high' ? DOME_F : DOME_F.replace('i<5','i<2')} side={BackSide} depthWrite={false} fog={false} />
       </mesh>
       {/* ringed gas giant */}
       <group position={[-520, 210, -640]} rotation={[0.35, 0, -0.25]}>

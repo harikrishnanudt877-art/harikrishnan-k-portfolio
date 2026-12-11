@@ -1,11 +1,17 @@
-import { Suspense, lazy, useEffect, useRef } from 'react'
+import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react'
+import Crossroads from './world/Crossroads'
+import { worlds } from './world/universe'
+import { zones } from './world/layout'
+
 import { Canvas } from '@react-three/fiber'
 import { AnimatePresence, motion } from 'framer-motion'
+import { resumeFile } from './data/content'
 import TransitHUD from './ui/TransitHUD'
 import { useStore } from './state/store'
 import { cam, player } from './state/engine'
-import { Banner, Boot, Cursor, HUD, Help, Panel, Recruiter, Toast } from './ui/UI'
-import { Ending, MissionCard, MissionLog, StoryIntro } from './ui/Mission'
+import { Banner, Cursor, HUD, Help, Panel, Recruiter, Toast } from './ui/UI'
+import { MissionCard, MissionLog, StoryIntro } from './ui/Mission'
+import Finale from './ui/Finale'
 import { useKeyboard, useOrbit } from './ui/Controls'
 
 const Scene = lazy(() => import('./world/Scene'))
@@ -28,46 +34,71 @@ function TravelCaption() {
   )
 }
 
+class WorldGuard extends Component<{ children: ReactNode; onFailure: () => void }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch() { this.props.onFailure() }
+  render() { return this.state.failed ? null : this.props.children }
+}
+
 function Ready() {
   useEffect(() => {
-    const t = setTimeout(() => useStore.setState({ ready: true }), 300)
-    return () => clearTimeout(t)
+    useStore.setState({ ready: true })
+    return () => useStore.setState({ ready: false })
   }, [])
   return null
 }
 
 export default function App() {
   const mode = useStore((s) => s.mode)
+  const quality = useStore(s => s.quality)
+  const touch = useStore(s => s.touch)
   const zone = useStore((s) => s.zone)
   const rview = useStore((s) => s.recruiterView)
   const flying = useStore((s) => s.transitOn)
-  const cine = useStore((s) => s.mode === 'boot' || s.cinematic || (s.warping && !s.transitOn))
+  const cine = useStore((s) => s.cinematic || (s.warping && !s.transitOn))
   const paused = useStore((s) => !!s.panelId || s.logOpen) // stop rendering the 3D world behind full-screen panels
   const wrap = useRef<HTMLDivElement>(null)
+  const [failed, setFailed] = useState(false)
+  const ready = useStore(s => s.ready)
+  const world = useStore(s => s.world)
+  useEffect(() => {
+    const place = mode === 'boot' ? 'Crossroads' : mode === 'recruiter' ? 'Cinematic Portfolio' : flying ? 'In transit' : world === null ? zones[zone].name : worlds[world].name
+    let phase = 0
+    const paint = () => { document.title = 'Harikrishnan K. ' + ['◈','◇','✦','◇'][phase++ % 4] + ' ' + place }
+    paint()
+    const id = window.setInterval(paint, 2200)
+    return () => window.clearInterval(id)
+  }, [mode, world, zone, flying])
+  function worldFailed() {
+    setFailed(true)
+    useStore.getState().setMode('boot')
+  }
   useKeyboard()
   useOrbit(wrap)
 
-  useEffect(() => {
-    cam.dist = cam.base
-    let raf = 0
-    const tick = () => { cam.dist += (cam.base - cam.dist) * 0.1; raf = requestAnimationFrame(tick) }
-    tick()
-    return () => cancelAnimationFrame(raf)
-  }, [])
+
 
   return (
     <div ref={wrap} className={`app ${mode === 'play' ? 'playing' : ''}`} data-zone={zone}>
-      {mode !== 'recruiter' && (
-        <Canvas flat frameloop={paused ? 'never' : 'always'} dpr={[1, useStore.getState().touch ? 1 : 1.6]} camera={{ fov: 55, near: 0.1, far: 1800, position: [0, 8, 18] }} gl={{ antialias: false, powerPreference: 'high-performance' }} aria-hidden="true">
+      {(mode === 'play' || (mode === 'boot' && !failed)) && (
+        <WorldGuard onFailure={worldFailed}>
+        <Canvas flat frameloop={paused ? 'never' : 'always'} dpr={quality === 'off' ? 0.8 : [1, touch || quality === 'low' ? 1 : 1.6]} camera={{ fov: 55, near: 0.1, far: 1800, position: [0, 8, 18] }} gl={{ antialias: false, powerPreference: 'high-performance' }} aria-hidden="true">
           <Suspense fallback={null}>
-            <Scene />
+            {mode === 'boot' ? <Crossroads /> : <Scene />}
             <Ready />
           </Suspense>
         </Canvas>
+        </WorldGuard>
       )}
       <div className={`letterbox ${cine ? 'on' : ''}`} aria-hidden="true"><i /><i /></div>
       <div id="warp-fade" />
-      <Boot />
+      {(mode === 'boot' || mode === 'play') && !failed && !ready && <div className="jumpstream" aria-hidden="true"><i/><i/><i/><i/></div>}
+      {mode === 'boot' && <div className="fork-hint">
+        {failed ? <><button onClick={() => setFailed(false)}>Retry 3D</button> <button onClick={() => useStore.getState().setMode('recruiter')}>Open profile</button></> :
+        <span>Steer with WASD or arrow keys · Tap a road to drive there · First input starts sound<br/>← Game Portfolio · Cinematic Portfolio →</span>}
+        <a href={resumeFile} target="_blank" rel="noreferrer">Résumé ↗</a>
+      </div>}
       {mode === 'play' && (
         <>
           {!flying && <HUD />}
@@ -80,7 +111,7 @@ export default function App() {
           <MissionCard />
           <MissionLog />
           <StoryIntro />
-          <Ending />
+          <Finale />
         </>
       )}
       {mode === 'recruiter' && rview === 'cinematic' && (
@@ -93,3 +124,5 @@ export default function App() {
     </div>
   )
 }
+
+

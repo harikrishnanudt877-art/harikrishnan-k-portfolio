@@ -1,4 +1,4 @@
-import { sfx } from './audio'
+import { setFlightAudio, sfx } from './audio'
 import { useStore } from './store'
 
 /**
@@ -18,7 +18,7 @@ export const THEMES: Record<Theme, ThemeDef> = {
   space: { label: 'Interstellar jump', vehicle: 'Star Fighter', speed: 66, fog: '#02030b', enemy: '#ff5d8f', enemyName: 'hostile fighters', ymin: -5, ymax: 5, mines: 0 },
 }
 /** Which vehicle serves which world (index = world). Difficulty rises with the index. */
-export const THEME_OF: Theme[] = ['tunnel', 'ocean', 'land', 'sky', 'space']
+export const THEME_OF: Theme[] = ['tunnel', 'ocean', 'land', 'sky', 'space', 'ocean']
 
 export interface Level { name: string; dur: number; spawnMin: number; spawnMax: number; max: number; gunship: number; fireMin: number; fireMax: number; boltSpeed: number; boltDmg: number; boss: boolean }
 export const LEVELS: Level[] = [
@@ -74,6 +74,8 @@ export const transit = {
   ammoT: 0,
   missileCd: 0,
   bombs: 1,
+  flareCd: 0,
+  boost: 0,
   spawnCd: 1.2,
   bossSpawned: false,
   boss: null as Enemy | null,
@@ -89,6 +91,19 @@ export const transit = {
   onEnd: null as null | (() => void),
 }
 
+type Vehicle = Awaited<ReturnType<typeof import('./vehiclePhysics').makeVehicle>>
+let vehicle: Vehicle | null = null
+let generation = 0
+function releaseVehicle() { generation++; vehicle?.dispose(); vehicle = null }
+
+export function boostFlares() {
+  const t = transit
+  if (!t.active || t.done || t.flareCd > 0) return
+  t.boost=1.8; t.flareCd=5; t.inv=Math.max(t.inv,1.15)
+  for (const side of [-1,1]) spawnParts(t.sx+side,t.sy,t.z+1,18,8,[0,1,1])
+  sfx.flyby()
+}
+
 export function resetTransit(theme: Theme, hue: string, level: number, calm = false) {
   const T = transit
   T.active = true; T.done = false; T.skip = false
@@ -98,6 +113,13 @@ export function resetTransit(theme: Theme, hue: string, level: number, calm = fa
   T.z = 0; T.speed = 0; T.sx = 0; T.sy = (THEMES[theme].ymin + THEMES[theme].ymax) / 2; T.inX = 0; T.inY = 0
   T.hull = 100; T.inv = 0; T.kills = 0; T.combo = 0; T.comboT = 0; T.bestCombo = 0; T.xpGiven = 0
   T.firing = false; T.gunCd = 0; T.rapid = 0; T.ammo = MAX_AMMO; T.ammoT = 0; T.missileCd = 0; T.bombs = 1
+  T.flareCd=0; T.boost=0
+  releaseVehicle()
+  const token=generation
+  void import('./vehiclePhysics').then(m=>m.makeVehicle(theme,THEMES[theme].ymin,THEMES[theme].ymax,T.sx,T.sy)).then(v=>{
+    if (token===generation && T.active && !T.done) vehicle=v
+    else v.dispose()
+  }).catch(()=>{ /* Keep damped steering available when WebAssembly is unavailable. */ })
   T.spawnCd = 1.4; T.bossSpawned = false; T.boss = null; T.shake = 0
   T.enemies.length = 0; T.missiles.length = 0; T.shots.length = 0; T.bolts.length = 0; T.blasts.length = 0; T.parts.length = 0; T.pickups.length = 0
 }
@@ -118,6 +140,9 @@ function spawnParts(x: number, y: number, z: number, n: number, power: number, k
 function blast(x: number, y: number, z: number, size: number) {
   transit.blasts.push({ x, y, z, t0: performance.now(), size })
   if (transit.blasts.length > 8) transit.blasts.shift()
+  if (transit.theme === 'land' || transit.theme === 'sky' || transit.theme === 'tunnel') {
+    spawnParts(x, y, z, 12, 5, [0, 3, 3])
+  }
   spawnParts(x, y, z, Math.round(10 + size * 3), 8 + size * 3, [0, 0, 1, 2])
 }
 
@@ -232,7 +257,7 @@ function spawnEnemy(T: typeof transit, lv: Level) {
   const hp = kind === 'gunship' ? 3 : 1
   T.enemies.push({
     id: T.nextId++, kind, hp, max: hp, x: rand(-9, 9), y: laneY(T), px: 0, py: 0, z: T.z - 125,
-    vz: kind === 'mine' ? 0 : kind === 'gunship' ? 9 : 14, ph: rand(0, 6), cd: rand(lv.fireMin * 0.5, lv.fireMax),
+    vz: kind === 'mine' ? 0 : kind === 'gunship' ? 9 : 14, ph: rand(0, 6), cd: rand(0.24, 0.58),
   })
 }
 
@@ -263,14 +288,20 @@ export function stepTransit(dt: number) {
   // speed: eases out of the launch, surges on the final approach
   const ramp = Math.min(1, T.t / 2.6)
   const surge = T.phase === 'approach' ? 1 + (1 - (T.dur - T.t) / 5) * 0.7 : 1
-  T.speed = th.speed * (0.2 + 0.8 * ramp * ramp) * surge
+  T.flareCd=Math.max(0,T.flareCd-dt); T.boost=Math.max(0,T.boost-dt)
+  T.speed = (1+T.boost*.34)*th.speed * (0.2 + 0.8 * ramp * ramp) * surge
   T.z -= T.speed * dt
 
   // steering (smoothed) inside the vehicle's lane
   const k = Math.min(1, dt * 5)
   const ty = th.ymin + ((T.inY + 1) / 2) * (th.ymax - th.ymin)
-  T.sx += (T.inX * 9 - T.sx) * k
-  T.sy += (ty - T.sy) * k
+  if (vehicle) {
+    const pos = vehicle.step(dt,T.inX*9,ty)
+    T.sx=pos.x; T.sy=pos.y
+  } else {
+    T.sx += (T.inX * 9 - T.sx) * k
+    T.sy += (ty - T.sy) * k
+  }
 
   if (T.firing && T.gunCd <= 0 && T.phase !== 'launch') fireGuns()
 
@@ -384,6 +415,8 @@ export function stepTransit(dt: number) {
   // particles
   for (let i = T.parts.length - 1; i >= 0; i--) {
     const p = T.parts[i]
+    if (p.c === 3) { p.vy += 7 * dt; p.s += dt * 0.55 }
+    if (p.c === 2 && T.theme !== 'space') p.vy -= 8 * dt
     p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt
     p.vx *= 0.985; p.vy *= 0.985; p.vz *= 0.985
     p.life -= dt
@@ -393,14 +426,16 @@ export function stepTransit(dt: number) {
   const now = performance.now()
   while (T.blasts.length && now - T.blasts[0].t0 > 750) T.blasts.shift()
 
-  if (T.t >= T.dur || T.skip) { T.done = true; T.onEnd?.() }
+  if (T.t >= T.dur || T.skip) { T.done = true; releaseVehicle(); T.onEnd?.() }
 }
 
 /** Safely cancel a flight (e.g. when leaving the game mid-flight). */
 export function abortTransit() {
+  releaseVehicle()
   const T = transit
   T.active = false
   T.done = true
   T.onEnd = null
+  setFlightAudio(null)
   if (useStore.getState().transitOn) useStore.setState({ transitOn: false, warping: false, travelCap: null })
 }

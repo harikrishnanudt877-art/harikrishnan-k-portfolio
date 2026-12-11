@@ -20,8 +20,8 @@ export function useKeyboard() {
         return
       }
       if (typing) return
-      if (s.panelId || s.logOpen) return // let the dialog handle its own keys
-      if (e.code === 'Space') { e.preventDefault(); if (tag !== 'BUTTON') { if (!e.repeat) input.jump = true; input.jumpHeld = true } return }
+      if (s.panelId || s.logOpen || s.transitOn || s.warping || (s.helpOpen && e.code !== 'KeyH')) return // let the dialog handle its own keys
+      if (e.code === 'Space') { if (tag === 'BUTTON') return; e.preventDefault(); if (!e.repeat) input.jump = true; input.jumpHeld = true; return }
       if (e.code === 'KeyQ' || e.code === 'KeyF') { if (!e.repeat) input.dash = true; return }
       if (e.code === 'KeyM') { toggleMute(); return }
       if (e.code === 'KeyJ') { useStore.setState({ logOpen: true }); return }
@@ -58,7 +58,7 @@ export function useOrbit(el: React.RefObject<HTMLElement | null>) {
     let lx = 0
     let ly = 0
     const down = (e: PointerEvent) => {
-      if ((e.target as HTMLElement).closest('[data-nodrag]')) return
+      if (useStore.getState().mode !== 'play' || !(e.target instanceof HTMLCanvasElement)) return
       id = e.pointerId
       lx = e.clientX
       ly = e.clientY
@@ -72,6 +72,7 @@ export function useOrbit(el: React.RefObject<HTMLElement | null>) {
     }
     const end = (e: PointerEvent) => { if (e.pointerId === id) id = null }
     const wheel = (e: WheelEvent) => {
+      if (useStore.getState().mode !== 'play' || !(e.target instanceof HTMLCanvasElement)) return
       cam.base = Math.max(6, Math.min(20, cam.base + e.deltaY * 0.01))
     }
     node.addEventListener('pointerdown', down)
@@ -125,3 +126,4 @@ export function Joystick() {
     </div>
   )
 }
+

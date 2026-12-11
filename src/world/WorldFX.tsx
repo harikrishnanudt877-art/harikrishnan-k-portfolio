@@ -4,6 +4,7 @@ import { Sparkles } from '@react-three/drei'
 import { AdditiveBlending, BackSide, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, Mesh, MeshBasicMaterial, Object3D, RepeatWrapping, SRGBColorSpace } from 'three'
 import { useStore } from '../state/store'
 import { WR, type WorldDef } from './universe'
+import { demoSpots } from './demos'
 
 /**
  * Realism + atmosphere layer for the five worlds. Everything is procedural (canvas textures, shaders,
@@ -235,6 +236,29 @@ function NatureFX({ w, k }: { w: WorldDef; k: number }) {
   )
 }
 
+
+/** Demo Theatre: holo-screen stations for the virtual project demos (Innovation world). */
+function DemoTheatre({ w }: { w: WorldDef }) {
+  const ring = useRef<Group>(null)
+  useFrame(({ clock }) => { if (ring.current) ring.current.rotation.y = clock.elapsedTime * 0.4 })
+  return (
+    <>
+      <Billboard text="DEMO THEATRE" color={w.accent} position={[0, 17, 22]} rotY={0} w={20} h={5} />
+      {demoSpots.map((d, i) => (
+        <group key={d.id} position={[d.lx, 0, d.lz]} rotation={[0, d.rot, 0]}>
+          <mesh position={[0, 0.5, 0]}><cylinderGeometry args={[1.5, 1.9, 1, 20]} /><meshStandardMaterial color="#0b2038" metalness={0.8} roughness={0.3} emissive={w.color} emissiveIntensity={0.5} /></mesh>
+          <mesh position={[0, 1.02, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0.9, 1.45, 32]} /><meshBasicMaterial color={w.accent} toneMapped={false} /></mesh>
+          <Billboard text={d.sign} color={i % 2 ? w.accent : w.color} position={[0, 5, 0]} rotY={0} w={7.5} h={3.7} />
+          <Shaft position={[0, 6, 0]} color={w.accent} h={12} r0={0.2} r1={1.6} opacity={0.14} />
+          <group ref={i === 0 ? ring : undefined} position={[0, 2.2, 0]}>
+            <mesh rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[1.2, 0.03, 6, 32]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.6} toneMapped={false} /></mesh>
+          </group>
+        </group>
+      ))}
+    </>
+  )
+}
+
 function InnovFX({ w, k }: { w: WorldDef; k: number }) {
   const cubes = useRef<Group>(null)
   useFrame((_, dt) => { if (cubes.current) cubes.current.rotation.y += dt * 0.12 })
@@ -250,6 +274,7 @@ function InnovFX({ w, k }: { w: WorldDef; k: number }) {
       <PulseRing color={w.color} max={44} period={4.5} />
       <PulseRing color={w.accent} max={44} period={4.5} />
       <Shaft position={[0, 25, 0]} color={w.color} h={50} r0={0.5} r1={2.2} opacity={0.14} />
+      <DemoTheatre w={w} />
       <Sparkles count={Math.round(70 * k)} scale={[70, 24, 70]} position={[0, 12, 0]} size={3} speed={0.6} opacity={0.6} color="#e0f2fe" />
     </>
   )

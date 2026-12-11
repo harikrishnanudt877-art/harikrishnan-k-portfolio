@@ -1,7 +1,7 @@
 // All portfolio content lives here. Only facts supplied by the owner are used.
 // Project "tags" are shown as "Related tech" — refine them to match each project exactly.
 
-export type Game = 'match' | 'tuner' | 'archive' | 'waste' | 'neuron' | 'pipeline' | 'pairs'
+export type Game = 'relay' | 'match' | 'tuner' | 'archive' | 'waste' | 'neuron' | 'pipeline' | 'pairs' | 'demoDrowsy' | 'demoCampus' | 'demoEsim' | 'demoHydro'
 
 export interface PanelData {
   id: string
@@ -140,6 +140,10 @@ const skillPanels: PanelData[] = skillGroups.map((g) => ({
   tagsLabel: 'Skills',
 }))
 
+const projectGames: Record<string, Game> = {
+  'p-waste': 'waste', 'p-drowsy': 'demoDrowsy', 'p-campus': 'demoCampus',
+  'p-esim': 'demoEsim', 'p-hydro': 'demoHydro',
+}
 const projectPanels: PanelData[] = projects.map((p) => ({
   id: p.id,
   kicker: 'Innovation Lab · Project',
@@ -149,12 +153,25 @@ const projectPanels: PanelData[] = projects.map((p) => ({
   tagsLabel: 'Related tech',
   status: p.status,
   links: p.id === 'p-esim' ? undefined : [{ label: 'GitHub profile', href: links.github }],
-  game: p.id === 'p-waste' ? ('waste' as Game) : undefined,
+  game: projectGames[p.id],
 }))
+
+/** Virtual demos shown in the Demo Theatre (Innovation world). */
+const demoPanels: PanelData[] = [
+  { id: 'demo-drowsy', kicker: 'Demo Theatre · Virtual demo', title: 'Drowsiness Detector', lines: ['Watch eye-closure detection work: hold the button (or let the auto demo run) and see the alert fire.'], game: 'demoDrowsy', links: [{ label: 'GitHub profile', href: links.github }] },
+  { id: 'demo-waste', kicker: 'Demo Theatre · Virtual demo', title: 'Smart Waste Sorter', lines: ['Sort the waste yourself, like the AI vision system does.'], game: 'waste', links: [{ label: 'GitHub profile', href: links.github }] },
+  { id: 'demo-campus', kicker: 'Demo Theatre · Virtual demo', title: 'Campus Reservation System', lines: ['Request a slot as faculty, then approve it as admin. Try booking a taken slot to see conflict detection.'], game: 'demoCampus', links: [{ label: 'GitHub profile', href: links.github }] },
+  { id: 'demo-esim', kicker: 'Demo Theatre · Virtual demo', title: 'eSIM Activation (in development)', lines: ['A walk-through of the activation flow being built.'], game: 'demoEsim', status: 'In development' },
+  { id: 'demo-hydro', kicker: 'Demo Theatre · Virtual demo', title: 'Hydroponics Monitor', lines: ['Tune pH, temperature and light and watch plant health respond.'], game: 'demoHydro', links: [{ label: 'GitHub profile', href: links.github }] },
+]
 
 export const panels: Record<string, PanelData> = Object.fromEntries(
   (
     [
+      {
+        id: 'relay', kicker: 'Achievement Arena · Physics challenge', title: 'Power the relay',
+        lines: ['Launch the energy cell over the wall and land it in the green receiver. A higher arc clears the wall. A softer landing keeps the cell inside.'], game: 'relay'
+      },
       {
         id: 'core',
         kicker: 'AI Core · Identity',
@@ -199,6 +216,7 @@ export const panels: Record<string, PanelData> = Object.fromEntries(
         game: 'match',
       },
       ...projectPanels,
+      ...demoPanels,
       {
         id: 'tuner',
         kicker: 'Innovation Lab · Concept demo',

@@ -26,7 +26,7 @@ export function StoryIntro() {
       <div className="story-inner">
         <motion.p className="kicker" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 1.2 }}>Incoming transmission</motion.p>
         <motion.h1 initial={{ opacity: 0, letterSpacing: '0.6em' }} animate={{ opacity: 1, letterSpacing: '0.14em' }} transition={{ duration: 2 }}>
-          MISSION: BUILDING INTELLIGENCE
+          HARIKRISHNAN K. · PORTFOLIO
         </motion.h1>
         <div aria-live="polite">
           {STORY.slice(0, n).map((l, i) => (

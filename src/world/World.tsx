@@ -3,6 +3,8 @@ import { useFrame } from '@react-three/fiber'
 import { Html, Sparkles, Stars } from '@react-three/drei'
 import { AdditiveBlending, Color, Fog, Group, Mesh, Scene } from 'three'
 import { useStore } from '../state/store'
+import Coast from './Coast'
+import { climate } from './LiveWorld'
 import { player } from '../state/engine'
 import { gates, items, tokens, zoneCenter, zones, ZONE_R, PATH_HALF, type Item } from './layout'
 import { tryOpen } from '../state/actions'
@@ -21,9 +23,11 @@ function Atmosphere() {
     const z = useStore.getState().zone
     const w = useStore.getState().world
     target.set(w !== null ? worlds[w].fog : zones[z].fog).lerp(HORIZON, w !== null ? 0.08 : 0.55)
+    target.lerp(HORIZON, Math.max(0, climate.sun) * 0.3)
     const s = scene as Scene
     if (!(s.background instanceof Color)) s.background = new Color('#030712')
     if (!s.fog) s.fog = new Fog('#06162e', 40, 380)
+    ;(s.fog as Fog).far = 380 - 155 * climate.rain
     s.background.lerp(target, Math.min(1, dt * 2))
     ;(s.fog as Fog).color.lerp(target, Math.min(1, dt * 2))
   })
@@ -160,7 +164,10 @@ function ItemObj({ it, active }: { it: Item; active: boolean }) {
   const lab = useRef<HTMLDivElement>(null)
   useFrame((s, dt) => {
     if (spin.current) spin.current.rotation.y += dt * (near ? 1.4 : 0.5)
-    if (lab.current) lab.current.style.display = near || Math.hypot(player.pos.x - it.x, player.pos.z - it.z) < 22 ? '' : 'none'
+    if (lab.current) {
+      const display = near || ((player.pos.x - it.x) ** 2 + (player.pos.z - it.z) ** 2) < 484 ? '' : 'none'
+      if (lab.current.style.display !== display) lab.current.style.display = display
+    }
   })
   const c = col(it.zone)
   const big = it.id === 'core'
@@ -333,20 +340,24 @@ function ZoneDecor() {
 }
 
 export default function World() {
+  const nexus = useStore(s => s.world === null)
+  const quality = useStore(s => s.quality)
   const zone = useStore((s) => s.zone)
   return (
     <>
       <Atmosphere />
       <IBL />
       <HoloClock />
-      <Shafts />
-      <Mist />
+      {nexus && quality === 'high' && <Shafts />}
+      {quality !== 'off' && <Mist />}
       <ambientLight intensity={0.35} color="#6aa6ff" />
-      <directionalLight position={[40, 80, 30]} intensity={1.4} color="#bcd9ff" />
+
       <hemisphereLight args={['#4aa8ff', '#02050c', 0.45]} />
-      <Stars radius={330} depth={60} count={useStore.getState().touch ? 900 : 2500} factor={5} fade speed={0.4} />
-      <Platforms />
+      <Stars radius={330} depth={60} count={quality === 'high' ? 2500 : 650} factor={5} fade speed={0.4} />
       <Worlds />
+      {nexus && <>
+      <Coast />
+      <Platforms />
       <NexusPortals />
       <Gates />
       <ZoneDecor />
@@ -360,6 +371,7 @@ export default function World() {
       {tokens.map((t) => (
         <Token key={t.id} id={t.id} x={t.x} z={t.z} zone={t.zone} />
       ))}
+      </>}
     </>
   )
 }
